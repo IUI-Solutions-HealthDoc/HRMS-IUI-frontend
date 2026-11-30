@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { apiFetch, getToken, apiUrl } from "@/lib/api";
@@ -19,30 +19,43 @@ export default function PayslipPage() {
   const [year, setYear] = useState(new Date().getFullYear());
   const [showToast, toastNode] = useToast();
   const [uploadedUrl, setUploadedUrl] = useState(null);
+  const [loadError, setLoadError] = useState("");
+  const requestSeq = useRef(0);
   const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 
   const load = useCallback(async () => {
+    const seq = ++requestSeq.current;
     if (user?.self_service_access?.can_view_my_payslip === false) {
       setData(null);
       setLoading(false);
       return;
     }
     setLoading(true);
+    setLoadError("");
     setUploadedUrl(null);
     apiFetch(`/payroll/uploaded-payslip/me?month=${month}&year=${year}`)
-      .then((res) => setUploadedUrl(res?.url || null))
-      .catch(() => setUploadedUrl(null));
+      .then((res) => { if (seq === requestSeq.current) setUploadedUrl(res?.url || null); })
+      .catch(() => {});
+    // Never spin forever: give up after 60s and say so instead of hiding the failure.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 60000);
     try {
-      const d = await apiFetch(`/payroll/payslip/me?month=${month}&year=${year}`);
-      setData(d);
-    } catch {
-      setData(null);
+      const d = await apiFetch(`/payroll/payslip/me?month=${month}&year=${year}`, { signal: controller.signal });
+      if (seq === requestSeq.current) setData(d);
+    } catch (error) {
+      if (seq === requestSeq.current) {
+        setData(null);
+        setLoadError(error?.name === "AbortError" ? "The server took too long to prepare this payslip. Please try again." : (error?.message || "Could not load payslip"));
+      }
+    } finally {
+      clearTimeout(timer);
+      if (seq === requestSeq.current) setLoading(false);
     }
-    setLoading(false);
   }, [month, user?.self_service_access?.can_view_my_payslip, year]);
 
   useEffect(() => {
     if (user?.self_service_access?.can_view_my_payslip === false) {
+      setLoading(false);
       router.replace("/dashboard");
       return;
     }
@@ -97,7 +110,7 @@ export default function PayslipPage() {
           <a className="btn-primary" href={uploadedUrl} target="_blank" rel="noreferrer">Open uploaded payslip</a>
         </div>
       ) : null}
-      {loading ? <Loader /> : user?.self_service_access?.can_view_my_payslip === false ? <EmptyState icon="₹" title="My Payslip disabled" sub="Admin has turned off self payslip access for your role." /> : !data ? <EmptyState icon="₹" title="No payslip found" sub="Payslip not generated for this period yet" /> : (
+      {loading ? <Loader /> : user?.self_service_access?.can_view_my_payslip === false ? <EmptyState icon="₹" title="My Payslip disabled" sub="Admin has turned off self payslip access for your role." /> : loadError ? <EmptyState icon="₹" title="Could not load payslip" sub={loadError} /> : !data ? <EmptyState icon="₹" title="No payslip found" sub="Payslip not generated for this period yet" /> : (
         <>
           <div className="payslip-actions no-print" style={{ maxWidth: 860, margin: "0 auto 12px", display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
             <button className="btn-ghost" onClick={() => window.print()}>Print Friendly</button>

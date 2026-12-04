@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { apiFetch, getToken, apiUrl } from "@/lib/api";
 import { usePolling } from "@/hooks/usePolling";
+import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/hooks/useToast";
 import { fmtDate, fmtTime } from "@/lib/formatters";
 import StatCard from "@/components/ui/StatCard";
@@ -12,9 +13,13 @@ import Loader from "@/components/ui/Loader";
 
 const AUTO_REFRESH_MS = 60000;
 
+const EMPTY_SUMMARY = { working_days: 0, present: 0, late: 0, absent: 0, half_day: 0, early_leave: 0, paid_leave: 0 };
+
 export default function AttendancePage() {
+  const { user } = useAuth();
+  const myEmpId = user?.emp_id || "";
   const [records, setRecords] = useState([]);
-  const [summary, setSummary] = useState({ working_days: 0, present: 0, late: 0, absent: 0, half_day: 0, early_leave: 0, paid_leave: 0 });
+  const [summary, setSummary] = useState(EMPTY_SUMMARY);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [month, setMonth] = useState(new Date().getMonth() + 1);
@@ -38,10 +43,13 @@ export default function AttendancePage() {
     try {
       const [data, ratingData] = await Promise.all([
         apiFetch(`/attendance/me?month=${month}&year=${year}`),
-        apiFetch(`/performance/attendance-ratings?month=${month}&year=${year}`).catch(() => null),
+        // HR, HOD and TL get many rows back from this endpoint, so ask for this user's row only.
+        apiFetch(`/performance/attendance-ratings?month=${month}&year=${year}${myEmpId ? `&emp_id=${encodeURIComponent(myEmpId)}` : ""}`).catch(() => null),
       ]);
       setRecords(normalizeRecords(data));
-      const myRow = ratingData?.employees?.[0];
+      const rows = ratingData?.employees || [];
+      const myRow = myEmpId ? rows.find((r) => r.emp_id === myEmpId) : (rows.length === 1 ? rows[0] : null);
+      if (!myRow) setSummary(EMPTY_SUMMARY);
       if (myRow) {
         setSummary({
           working_days: myRow.working_days || 0,
@@ -65,7 +73,7 @@ export default function AttendancePage() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [month, showToast, year]);
+  }, [month, myEmpId, showToast, year]);
 
   async function downloadMyAttendance() {
     setExporting(true);

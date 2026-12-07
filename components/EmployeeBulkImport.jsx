@@ -4,7 +4,8 @@ import { useState } from "react";
 import { apiFetch, getToken, apiUrl } from "@/lib/api";
 import Modal from "@/components/ui/Modal";
 
-// Admin / HR: download the import template and bulk-add employees from it.
+// Admin / HR: download the import template (empty or filled with existing employees)
+// and bulk-add employees from it.
 export default function EmployeeBulkImport({ onDone, showToast }) {
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState(null);
@@ -12,25 +13,30 @@ export default function EmployeeBulkImport({ onDone, showToast }) {
   const [result, setResult] = useState(null);
   const [validated, setValidated] = useState(false);
 
-  async function downloadTemplate() {
+  async function download(path, fallbackName, label) {
     try {
       const token = getToken();
-      const res = await fetch(apiUrl("/employees/import-template"), {
+      const res = await fetch(apiUrl(path), {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
-      if (!res.ok) throw new Error("Template download failed");
+      if (!res.ok) throw new Error(`${label} download failed`);
+      const match = /filename="?([^";]+)"?/i.exec(res.headers.get("Content-Disposition") || "");
       const url = URL.createObjectURL(await res.blob());
       const link = document.createElement("a");
       link.href = url;
-      link.download = "employee_import_template.xlsx";
+      link.download = match ? match[1] : fallbackName;
       document.body.appendChild(link);
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
     } catch (error) {
-      showToast(error.message || "Template download failed", "error");
+      showToast(error.message || `${label} download failed`, "error");
     }
   }
+
+  const downloadTemplate = () => download("/employees/import-template", "employee_import_template.xlsx", "Template");
+  // Existing employees in the same columns as the template (password left blank).
+  const downloadExisting = () => download("/employees/export", `employees_${new Date().toISOString().slice(0, 10)}.xlsx`, "Employee list");
 
   function reset() {
     setOpen(false);
@@ -68,6 +74,7 @@ export default function EmployeeBulkImport({ onDone, showToast }) {
   return (
     <>
       <button className="btn-ghost" onClick={downloadTemplate}>⬇ Import Template</button>
+      <button className="btn-ghost" onClick={downloadExisting} title="All current employees in the import template format">⬇ Download Existing Employees</button>
       <button className="btn-ghost" onClick={() => setOpen(true)}>⬆ Bulk Add Employees</button>
       {open ? (
         <Modal

@@ -64,6 +64,7 @@ export default function GhostEmployeesPage() {
       cl_quota: emp.cl_quota ?? 10,
       sl_quota: emp.sl_quota ?? 12,
       pl_quota: emp.pl_quota ?? 15,
+      pl_carry_forward: emp.pl_carry_forward ?? 0,
       period_quota: emp.period_quota ?? ((emp.gender || "").toLowerCase() === "female" ? 12 : 0),
       cl_deduction: emp.cl_deduction ?? 0,
       sl_deduction: emp.sl_deduction ?? 0,
@@ -765,7 +766,7 @@ export default function GhostEmployeesPage() {
                   <div>
                     <label style={{ display: "block", fontSize: 11, fontWeight: 600, color: "var(--text-2)", marginBottom: 6 }}>PL Deduction (HR Adj)</label>
                     <input type="number" min="0" value={editForm.pl_deduction} onChange={(e) => setEditForm({ ...editForm, pl_deduction: e.target.value })} style={{ width: "100%", padding: 8, borderRadius: 6, border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }} />
-                    <div style={{ fontSize: 10, color: "var(--muted)", marginTop: 4 }}>Remaining PL = {Math.max(0, (Number(editForm.pl_quota) || 15) - (Number(editForm.pl_deduction) || 0))}</div>
+                    <div style={{ fontSize: 10, color: "var(--muted)", marginTop: 4 }}>Remaining PL = {Math.max(0, (Number(editForm.pl_quota) || 15) + (Number(editForm.pl_carry_forward) || 0) - (Number(editForm.pl_deduction) || 0))}{Number(editForm.pl_carry_forward) > 0 ? ` (incl. ${editForm.pl_carry_forward} carried forward)` : ""}</div>
                   </div>
                   <div>
                     <label style={{ display: "block", fontSize: 11, fontWeight: 600, color: "var(--text-2)", marginBottom: 6 }}>Period Deduction (HR Adj)</label>

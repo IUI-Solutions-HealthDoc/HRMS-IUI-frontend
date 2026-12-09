@@ -49,7 +49,7 @@ export default function LeaveBalancesPage() {
     setQuotaForm({
       cl_quota: String(row.casual.total),
       sl_quota: String(row.sick.total),
-      pl_quota: String(row.privileged.total),
+      pl_quota: String(row.privileged.quota ?? row.privileged.total),
       period_quota: String(row.period?.total ?? (row.gender?.toLowerCase() === "female" ? 12 : 0)),
       cl_taken: String(row.casual.used),
       sl_taken: String(row.sick.used),
@@ -96,7 +96,7 @@ export default function LeaveBalancesPage() {
           ...b,
           casual: { ...b.casual, total: clQ, used: clT, remaining: Math.max(0, clQ - clT) },
           sick: { ...b.sick, total: slQ, used: slT, remaining: Math.max(0, slQ - slT) },
-          privileged: { ...b.privileged, total: plQ, used: plT, remaining: Math.max(0, plQ - plT) },
+          privileged: { ...b.privileged, quota: plQ, total: plQ + (b.privileged.carry_forward || 0), used: plT, remaining: Math.max(0, plQ + (b.privileged.carry_forward || 0) - plT) },
           period: { ...(b.period || {}), total: pQ, used: pT, remaining: Math.max(0, pQ - pT) },
         };
       }));
@@ -176,7 +176,7 @@ export default function LeaveBalancesPage() {
                   <td>{row.department || "—"}</td>
                   <td><b>{row.casual.used} / {row.casual.total}</b></td>
                   <td><b>{row.sick.used} / {row.sick.total}</b></td>
-                  <td><b>{row.privileged.used} / {row.privileged.total}</b></td>
+                  <td><b>{row.privileged.used} / {row.privileged.total}</b>{row.privileged.carry_forward > 0 ? <div style={{ color: "var(--muted)", fontSize: 11 }}>incl. {row.privileged.carry_forward} carried forward</div> : null}</td>
                   <td><b>{row.period ? `${row.period.used} / ${row.period.total}` : (row.gender?.toLowerCase() === "female" ? "0 / 12" : "—")}</b></td>
                   {canEditLeaveQuotas ? <td><button className="btn-ghost" style={{ padding: "6px 12px", fontSize: 12 }} onClick={() => openQuotaEditor(row)}>Edit Quotas</button></td> : null}
                 </tr>)}

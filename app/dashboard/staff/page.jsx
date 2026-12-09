@@ -654,7 +654,7 @@ export default function StaffPage() {
         setQuotaForm({
           cl_quota: String(b.annual_quotas.casual?.total ?? emp.cl_quota ?? 10),
           sl_quota: String(b.annual_quotas.sick?.total ?? emp.sl_quota ?? 12),
-          pl_quota: String(b.annual_quotas.privileged?.total ?? emp.pl_quota ?? 15),
+          pl_quota: String(b.annual_quotas.privileged?.quota ?? b.annual_quotas.privileged?.total ?? emp.pl_quota ?? 15),
           period_quota: String(b.annual_quotas.period?.total ?? emp.period_quota ?? (b.is_female ? 12 : 0)),
           cl_taken: String(b.annual_quotas.casual?.used ?? 0),
           sl_taken: String(b.annual_quotas.sick?.used ?? 0),

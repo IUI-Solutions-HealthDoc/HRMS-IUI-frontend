@@ -123,7 +123,7 @@ export default function LeavesPage() {
         <div>
           <h1 className="syne" style={{ fontSize: 28, fontWeight: 800 }}>My Leaves</h1>
           <p style={{ color: "var(--muted)", marginTop: 4 }}>
-            Annual Quotas: {quotas?.casual?.total ?? 10} Casual Leaves, {quotas?.sick?.total ?? 12} Sick Leaves & {quotas?.privileged?.total ?? 15} Privileged Leaves per year
+            Annual Quotas: {quotas?.casual?.total ?? 10} Casual Leaves, {quotas?.sick?.total ?? 12} Sick Leaves & {quotas?.privileged?.quota ?? quotas?.privileged?.total ?? 15} Privileged Leaves per year
             {quotas?.period && <span> · {quotas.period.total} Period Leaves (1/Month)</span>}
           </p>
         </div>
@@ -170,7 +170,7 @@ export default function LeavesPage() {
             {quotas?.privileged?.remaining ?? 15} <span style={{ fontSize: 13, color: "var(--muted)", fontWeight: 500 }}>/ {quotas?.privileged?.total ?? 15} days left</span>
           </div>
           <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 4 }}>
-            Used: {quotas?.privileged?.used ?? 0} days{(quotas?.privileged?.deduction ?? 0) > 0 && <span> · HR Adjusted: −{quotas.privileged.deduction}</span>}
+            Used: {quotas?.privileged?.used ?? 0} days{(quotas?.privileged?.carry_forward ?? 0) > 0 && <span> · Carried from {quotas.privileged.carry_from_year}: +{quotas.privileged.carry_forward}</span>}{(quotas?.privileged?.deduction ?? 0) > 0 && <span> · HR Adjusted: −{quotas.privileged.deduction}</span>}
           </div>
         </div>
         {quotas?.period && (

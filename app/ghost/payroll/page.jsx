@@ -2,12 +2,14 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { ghostFetch } from "@/lib/ghost-api";
+import { PayslipActions, PayslipPeriodPicker, currentPeriod } from "@/components/GhostPayslip";
 import { DollarSign, Search, Edit3, X, Check, AlertCircle, Building2, CreditCard, ShieldCheck } from "lucide-react";
 
 export default function GhostPayrollPage() {
   const [payrollData, setPayrollData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [period, setPeriod] = useState(currentPeriod);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
 
@@ -21,22 +23,23 @@ export default function GhostPayrollPage() {
   const [saveError, setSaveError] = useState(null);
 
   useEffect(() => {
-    fetchPayrollData();
-  }, []);
-
-  async function fetchPayrollData() {
-    try {
-      setLoading(true);
-      setError(null);
-      const data = await ghostFetch("/payroll");
-      setPayrollData(Array.isArray(data) ? data : []);
-    } catch (err) {
-      console.error("Error fetching payroll:", err);
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }
+    let stale = false; // ignore a slower response for a month that is no longer selected
+    ghostFetch(`/payroll?month=${period.month}&year=${period.year}`)
+      .then((data) => {
+        if (stale) return;
+        setPayrollData(Array.isArray(data) ? data : []);
+        setError(null);
+      })
+      .catch((err) => {
+        if (stale) return;
+        console.error("Error fetching payroll:", err);
+        setError(err.message);
+      })
+      .finally(() => {
+        if (!stale) setLoading(false);
+      });
+    return () => { stale = true; };
+  }, [period]);
 
   const openEditModal = (item) => {
     setEditingItem(item);
@@ -351,8 +354,11 @@ export default function GhostPayrollPage() {
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
+        flexWrap: "wrap",
+        gap: 10,
       }}>
         <span>Showing {filteredData.length} records</span>
+        <PayslipPeriodPicker period={period} onChange={setPeriod} />
       </div>
 
       {/* Payroll Table */}
@@ -361,7 +367,7 @@ export default function GhostPayrollPage() {
           width: "100%",
           borderCollapse: "collapse",
           fontSize: 12.5,
-          minWidth: 640,
+          minWidth: 860,
         }}>
           <thead>
             <tr style={{
@@ -382,6 +388,9 @@ export default function GhostPayrollPage() {
               </th>
               <th style={{ padding: "12px 14px", textAlign: "center", fontWeight: 700, color: "var(--text-2)", textTransform: "uppercase", fontSize: 10.5, letterSpacing: "0.06em" }}>
                 Status
+              </th>
+              <th style={{ padding: "12px 14px", textAlign: "center", fontWeight: 700, color: "var(--text-2)", textTransform: "uppercase", fontSize: 10.5, letterSpacing: "0.06em" }}>
+                Payslip
               </th>
               <th style={{ padding: "12px 14px", textAlign: "center", fontWeight: 700, color: "var(--text-2)", textTransform: "uppercase", fontSize: 10.5, letterSpacing: "0.06em" }}>
                 Action
@@ -457,6 +466,9 @@ export default function GhostPayrollPage() {
                     }}>
                       {badge.label}
                     </span>
+                  </td>
+                  <td style={{ padding: "12px 14px", textAlign: "center" }}>
+                    <PayslipActions key={`${period.year}-${period.month}`} row={row} period={period} />
                   </td>
                   <td style={{ padding: "12px 14px", textAlign: "center" }}>
                     <button

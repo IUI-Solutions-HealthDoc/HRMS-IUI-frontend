@@ -16,6 +16,16 @@ import EmployeeBulkImport from "@/components/EmployeeBulkImport";
 import BankProofField from "@/components/BankProofField";
 import { validateEmail, validateStrongPassword, validateBaseSalary, sanitizeNumericInput } from "@/lib/validators";
 
+// Bank details are mandatory when adding an employee (Ritik, 2026-12-04).
+const BLANK_BANK = { beneficiary_name: "", bank_name: "", ifsc_code: "", bank_branch: "", bank_account: "", account_type: "Savings" };
+const REQUIRED_BANK_FIELDS = [
+  ["beneficiary_name", "Account Holder Name"],
+  ["bank_name", "Bank Name"],
+  ["ifsc_code", "IFSC Code"],
+  ["bank_branch", "Branch Name"],
+  ["bank_account", "Account No."],
+];
+
 export default function StaffPage() {
   const { role, user } = useAuth();
   const isAdmin = role === "admin";
@@ -34,6 +44,7 @@ export default function StaffPage() {
   const [quotaModal, setQuotaModal] = useState(null);
   const [quotaForm, setQuotaForm] = useState({ remaining_cl: 10, remaining_sl: 12, remaining_pl: 15, used_cl: 0, used_sl: 0, used_pl: 0, loading: false });
   const [form, setForm] = useState({
+    ...BLANK_BANK,
     username: "", password: "", first_name: "", last_name: "", email: "",
     emp_id: "", department_id: "", is_hr: false, is_accounts: false, is_hod: false, is_tl: false, is_superuser: false,
     machine_user_id: "", base_salary: "", hod_department_ids: [],
@@ -58,6 +69,7 @@ export default function StaffPage() {
   const PER_PAGE = 15;
   const [showToast, toastNode] = useToast();
   const [bankDetails, setBankDetails] = useState(null);
+  const [addBankDetails, setAddBankDetails] = useState(null);
   const latestLoadIdRef = useRef(0);
 
   const getNextEmpId = (staffList, defaultPrefix = "IUI") => {
@@ -92,12 +104,15 @@ export default function StaffPage() {
       // fallback already computed
     }
     setForm({
+      ...BLANK_BANK,
       username: "", password: "", first_name: "", last_name: "", email: "",
-      emp_id: nextId, department_id: "", is_hr: false, is_accounts: false, is_hod: false, is_tl: false,
+      emp_id: nextId, department_id: "", is_hr: false, is_accounts: false, is_hod: false, is_tl: false, is_superuser: false,
       machine_user_id: "", base_salary: "", hod_department_ids: [],
       hod_user_id: "", tl_user_id: "", system_no: "", is_night_shift: false,
-      hod_user_ids: [], tl_user_ids: [],
+      joining_date: "", probation_end_date: "", gender: "Male",
+      hod_user_ids: [], tl_user_ids: [], cl_quota: 10, sl_quota: 12, pl_quota: 15, period_quota: 0,
     });
+    setAddBankDetails(null);
     setShowModal(true);
   };
 
@@ -236,9 +251,28 @@ export default function StaffPage() {
         return;
       }
     }
+    const missingBank = REQUIRED_BANK_FIELDS.filter(([key]) => !String(form[key] || "").trim()).map(([, label]) => label);
+    if (missingBank.length) {
+      showToast(`Bank details are required: ${missingBank.join(", ")}`, "error");
+      return;
+    }
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(form.ifsc_code.trim().toUpperCase())) {
+      showToast("Enter a valid 11-character IFSC code", "error");
+      return;
+    }
+    if (!/^\d{6,20}$/.test(form.bank_account.trim())) {
+      showToast("Bank account number must be 6 to 20 digits", "error");
+      return;
+    }
     try {
       const payload = {
         ...form,
+        beneficiary_name: form.beneficiary_name.trim(),
+        bank_name: form.bank_name.trim(),
+        ifsc_code: form.ifsc_code.trim().toUpperCase(),
+        bank_branch: form.bank_branch.trim(),
+        bank_account: form.bank_account.trim(),
+        account_type: form.account_type || "Savings",
         emp_id: form.emp_id.trim().toUpperCase(),
         username: form.username.trim(),
         first_name: form.first_name.trim(),
@@ -272,6 +306,7 @@ export default function StaffPage() {
       showToast("Employee added!");
       setShowModal(false);
       setForm({
+        ...BLANK_BANK,
         username: "", password: "", first_name: "", last_name: "", email: "",
         emp_id: "", department_id: "", is_hr: false, is_accounts: false, is_hod: false, is_tl: false, is_superuser: false,
         machine_user_id: "", base_salary: "", hod_department_ids: [],
@@ -611,6 +646,26 @@ export default function StaffPage() {
       new_password: "",
       is_active:    emp.is_active   !== false,
     });
+  }
+
+  async function lookupAddIfsc() {
+    const code = (form.ifsc_code || "").trim().toUpperCase();
+    setForm((current) => ({ ...current, ifsc_code: code }));
+    setAddBankDetails(null);
+    if (!code) return;
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(code)) {
+      showToast("Enter a valid 11-character IFSC code", "error");
+      return;
+    }
+    try {
+      const details = await apiFetch(`/employees/bank-details/${code}`);
+      setAddBankDetails(details);
+      if (details?.bank) {
+        setForm((current) => ({ ...current, bank_name: details.bank || current.bank_name, bank_branch: details.branch || current.bank_branch }));
+      }
+    } catch (error) {
+      showToast(error.message, "error");
+    }
   }
 
   async function lookupIfsc() {
@@ -1324,6 +1379,17 @@ export default function StaffPage() {
                 <div className="form-group"><label className="label">Sick Leave (SL)</label><input className="input" type="number" min="0" value={form.sl_quota} onChange={(e) => setForm((f) => ({ ...f, sl_quota: e.target.value }))} /></div>
                 <div className="form-group"><label className="label">Privileged Leave (PL)</label><input className="input" type="number" min="0" value={form.pl_quota} onChange={(e) => setForm((f) => ({ ...f, pl_quota: e.target.value }))} /></div>
               </div>
+            </div>
+          </div>
+          <div style={{ marginTop: 16, padding: "12px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border)", borderRadius: 8 }}>
+            <div className="label" style={{ fontWeight: 700, fontSize: 13, marginBottom: 8, color: "var(--primary)" }}>🏦 Bank Account Details <span style={{ color: "#ef4444" }}>*</span></div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
+              <div className="form-group"><label className="label">Account Holder Name <span style={{ color: "#ef4444" }}>*</span></label><input className="input" maxLength={150} placeholder="As printed on passbook / cheque" value={form.beneficiary_name || ""} onChange={(e) => setForm((f) => ({ ...f, beneficiary_name: e.target.value }))} required /></div>
+              <div className="form-group"><label className="label">IFSC Code <span style={{ color: "#ef4444" }}>*</span></label><input className="input" maxLength={11} placeholder="e.g. HDFC0001234" value={form.ifsc_code || ""} onChange={(e) => { setAddBankDetails(null); setForm((f) => ({ ...f, ifsc_code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })); }} onBlur={lookupAddIfsc} required />{addBankDetails ? <div style={{ marginTop: 6, fontSize: 11, color: "var(--muted)", lineHeight: 1.5 }}><strong style={{ color: "var(--text)" }}>{addBankDetails.bank}</strong><br />{addBankDetails.branch}{addBankDetails.city ? ` · ${addBankDetails.city}` : ""}{addBankDetails.state ? ` · ${addBankDetails.state}` : ""}</div> : null}</div>
+              <div className="form-group"><label className="label">Bank Name <span style={{ color: "#ef4444" }}>*</span></label><input className="input" maxLength={150} placeholder="Filled from IFSC" value={form.bank_name || ""} onChange={(e) => setForm((f) => ({ ...f, bank_name: e.target.value }))} required /></div>
+              <div className="form-group"><label className="label">Branch Name <span style={{ color: "#ef4444" }}>*</span></label><input className="input" maxLength={150} placeholder="Filled from IFSC" value={form.bank_branch || ""} onChange={(e) => setForm((f) => ({ ...f, bank_branch: e.target.value }))} required /></div>
+              <div className="form-group"><label className="label">Account No. <span style={{ color: "#ef4444" }}>*</span></label><input className="input" inputMode="numeric" maxLength={20} placeholder="Digits only" value={form.bank_account || ""} onChange={(e) => setForm((f) => ({ ...f, bank_account: e.target.value.replace(/[^0-9]/g, "") }))} required /></div>
+              <div className="form-group"><label className="label">Account Type</label><select className="input" value={form.account_type || "Savings"} onChange={(e) => setForm((f) => ({ ...f, account_type: e.target.value }))}><option value="Savings">Savings</option><option value="Salary">Salary</option><option value="Current">Current</option></select></div>
             </div>
           </div>
           <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginTop: 12 }}>

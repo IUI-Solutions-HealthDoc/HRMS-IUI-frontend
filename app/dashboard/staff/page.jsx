@@ -16,15 +16,9 @@ import EmployeeBulkImport from "@/components/EmployeeBulkImport";
 import BankProofField from "@/components/BankProofField";
 import { validateEmail, validateStrongPassword, validateBaseSalary, sanitizeNumericInput } from "@/lib/validators";
 
-// Bank details are mandatory when adding an employee (Ritik, 2026-12-04).
+// Bank details are optional when adding an employee and can be filled in later (Ritik, 2026-12-22).
 const BLANK_BANK = { beneficiary_name: "", bank_name: "", ifsc_code: "", bank_branch: "", bank_account: "", account_type: "Savings" };
-const REQUIRED_BANK_FIELDS = [
-  ["beneficiary_name", "Account Holder Name"],
-  ["bank_name", "Bank Name"],
-  ["ifsc_code", "IFSC Code"],
-  ["bank_branch", "Branch Name"],
-  ["bank_account", "Account No."],
-];
+const BANK_TEXT_FIELDS = ["beneficiary_name", "bank_name", "ifsc_code", "bank_branch", "bank_account"];
 
 export default function StaffPage() {
   const { role, user } = useAuth();
@@ -215,10 +209,6 @@ export default function StaffPage() {
       showToast("Last name is required", "error");
       return;
     }
-    if (!form.username.trim()) {
-      showToast("Username is required", "error");
-      return;
-    }
     if (!form.emp_id.trim()) {
       showToast("Employee ID is required", "error");
       return;
@@ -251,16 +241,11 @@ export default function StaffPage() {
         return;
       }
     }
-    const missingBank = REQUIRED_BANK_FIELDS.filter(([key]) => !String(form[key] || "").trim()).map(([, label]) => label);
-    if (missingBank.length) {
-      showToast(`Bank details are required: ${missingBank.join(", ")}`, "error");
-      return;
-    }
-    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(form.ifsc_code.trim().toUpperCase())) {
+    if (form.ifsc_code.trim() && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(form.ifsc_code.trim().toUpperCase())) {
       showToast("Enter a valid 11-character IFSC code", "error");
       return;
     }
-    if (!/^\d{6,20}$/.test(form.bank_account.trim())) {
+    if (form.bank_account.trim() && !/^\d{6,20}$/.test(form.bank_account.trim())) {
       showToast("Bank account number must be 6 to 20 digits", "error");
       return;
     }
@@ -272,9 +257,9 @@ export default function StaffPage() {
         ifsc_code: form.ifsc_code.trim().toUpperCase(),
         bank_branch: form.bank_branch.trim(),
         bank_account: form.bank_account.trim(),
-        account_type: form.account_type || "Savings",
+        account_type: BANK_TEXT_FIELDS.some((key) => String(form[key] || "").trim()) ? form.account_type || "Savings" : undefined,
         emp_id: form.emp_id.trim().toUpperCase(),
-        username: form.username.trim(),
+        username: form.username.trim() || undefined,
         first_name: form.first_name.trim(),
         last_name: form.last_name.trim(),
         email: form.email.trim(),
@@ -1232,7 +1217,7 @@ export default function StaffPage() {
             <input type="password" name="chrome-autofill-dummy-password" style={{ position: "absolute", top: -1000, left: -1000, width: 1, height: 1, opacity: 0 }} tabIndex={-1} readOnly />
             <div className="form-group"><label className="label">First Name <span style={{ color: "#ef4444" }}>*</span></label><input className="input" value={form.first_name} onChange={(e) => setForm((f) => ({ ...f, first_name: e.target.value }))} required /></div>
             <div className="form-group"><label className="label">Last Name <span style={{ color: "#ef4444" }}>*</span></label><input className="input" value={form.last_name} onChange={(e) => setForm((f) => ({ ...f, last_name: e.target.value }))} required /></div>
-            <div className="form-group"><label className="label">Username <span style={{ color: "#ef4444" }}>*</span></label><input className="input" value={form.username} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} required /></div>
+            <div className="form-group"><label className="label">Username</label><input className="input" placeholder="Leave blank to auto-generate" value={form.username} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} /></div>
             <div className="form-group"><label className="label">Password <span style={{ color: "#ef4444" }}>*</span> <span style={{ fontWeight: 400, color: "var(--muted)", fontSize: 11 }}>(min 8 chars, 1 uppercase, 1 digit, 1 special)</span></label><PasswordInput autoComplete="new-password" name="staff_create_password_no_autofill" minLength={8} value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} required /></div>
             <div className="form-group"><label className="label">Employee ID <span style={{ color: "#ef4444" }}>*</span></label><input className="input" placeholder="EMP005" value={form.emp_id} onChange={(e) => setForm((f) => ({ ...f, emp_id: e.target.value }))} required /></div>
             <div className="form-group"><label className="label">Machine User ID</label><input className="input" placeholder="Leave blank to use Employee ID for ZKTeco" value={form.machine_user_id} onChange={(e) => setForm((f) => ({ ...f, machine_user_id: e.target.value }))} /></div>
@@ -1382,13 +1367,13 @@ export default function StaffPage() {
             </div>
           </div>
           <div style={{ marginTop: 16, padding: "12px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border)", borderRadius: 8 }}>
-            <div className="label" style={{ fontWeight: 700, fontSize: 13, marginBottom: 8, color: "var(--primary)" }}>🏦 Bank Account Details <span style={{ color: "#ef4444" }}>*</span></div>
+            <div className="label" style={{ fontWeight: 700, fontSize: 13, marginBottom: 8, color: "var(--primary)" }}>🏦 Bank Account Details <span style={{ fontWeight: 400, color: "var(--muted)", fontSize: 11 }}>(optional, can be added later)</span></div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
-              <div className="form-group"><label className="label">Account Holder Name <span style={{ color: "#ef4444" }}>*</span></label><input className="input" maxLength={150} placeholder="As printed on passbook / cheque" value={form.beneficiary_name || ""} onChange={(e) => setForm((f) => ({ ...f, beneficiary_name: e.target.value }))} required /></div>
-              <div className="form-group"><label className="label">IFSC Code <span style={{ color: "#ef4444" }}>*</span></label><input className="input" maxLength={11} placeholder="e.g. HDFC0001234" value={form.ifsc_code || ""} onChange={(e) => { setAddBankDetails(null); setForm((f) => ({ ...f, ifsc_code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })); }} onBlur={lookupAddIfsc} required />{addBankDetails ? <div style={{ marginTop: 6, fontSize: 11, color: "var(--muted)", lineHeight: 1.5 }}><strong style={{ color: "var(--text)" }}>{addBankDetails.bank}</strong><br />{addBankDetails.branch}{addBankDetails.city ? ` · ${addBankDetails.city}` : ""}{addBankDetails.state ? ` · ${addBankDetails.state}` : ""}</div> : null}</div>
-              <div className="form-group"><label className="label">Bank Name <span style={{ color: "#ef4444" }}>*</span></label><input className="input" maxLength={150} placeholder="Filled from IFSC" value={form.bank_name || ""} onChange={(e) => setForm((f) => ({ ...f, bank_name: e.target.value }))} required /></div>
-              <div className="form-group"><label className="label">Branch Name <span style={{ color: "#ef4444" }}>*</span></label><input className="input" maxLength={150} placeholder="Filled from IFSC" value={form.bank_branch || ""} onChange={(e) => setForm((f) => ({ ...f, bank_branch: e.target.value }))} required /></div>
-              <div className="form-group"><label className="label">Account No. <span style={{ color: "#ef4444" }}>*</span></label><input className="input" inputMode="numeric" maxLength={20} placeholder="Digits only" value={form.bank_account || ""} onChange={(e) => setForm((f) => ({ ...f, bank_account: e.target.value.replace(/[^0-9]/g, "") }))} required /></div>
+              <div className="form-group"><label className="label">Account Holder Name</label><input className="input" maxLength={150} placeholder="As printed on passbook / cheque" value={form.beneficiary_name || ""} onChange={(e) => setForm((f) => ({ ...f, beneficiary_name: e.target.value }))} /></div>
+              <div className="form-group"><label className="label">IFSC Code</label><input className="input" maxLength={11} placeholder="e.g. HDFC0001234" value={form.ifsc_code || ""} onChange={(e) => { setAddBankDetails(null); setForm((f) => ({ ...f, ifsc_code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })); }} onBlur={lookupAddIfsc} />{addBankDetails ? <div style={{ marginTop: 6, fontSize: 11, color: "var(--muted)", lineHeight: 1.5 }}><strong style={{ color: "var(--text)" }}>{addBankDetails.bank}</strong><br />{addBankDetails.branch}{addBankDetails.city ? ` · ${addBankDetails.city}` : ""}{addBankDetails.state ? ` · ${addBankDetails.state}` : ""}</div> : null}</div>
+              <div className="form-group"><label className="label">Bank Name</label><input className="input" maxLength={150} placeholder="Filled from IFSC" value={form.bank_name || ""} onChange={(e) => setForm((f) => ({ ...f, bank_name: e.target.value }))} /></div>
+              <div className="form-group"><label className="label">Branch Name</label><input className="input" maxLength={150} placeholder="Filled from IFSC" value={form.bank_branch || ""} onChange={(e) => setForm((f) => ({ ...f, bank_branch: e.target.value }))} /></div>
+              <div className="form-group"><label className="label">Account No.</label><input className="input" inputMode="numeric" maxLength={20} placeholder="Digits only" value={form.bank_account || ""} onChange={(e) => setForm((f) => ({ ...f, bank_account: e.target.value.replace(/[^0-9]/g, "") }))} /></div>
               <div className="form-group"><label className="label">Account Type</label><select className="input" value={form.account_type || "Savings"} onChange={(e) => setForm((f) => ({ ...f, account_type: e.target.value }))}><option value="Savings">Savings</option><option value="Salary">Salary</option><option value="Current">Current</option></select></div>
             </div>
           </div>

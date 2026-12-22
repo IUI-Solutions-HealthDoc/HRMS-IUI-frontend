@@ -91,6 +91,7 @@ export default function EmployeeBulkImport({ onDone, showToast }) {
         >
           <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 0 }}>
             Download the template, fill it from row 2 (columns marked Required must be filled), then upload it here.
+            Username and bank details can be left blank: a username is created automatically and bank details can be added later.
             Click Validate first; Import is enabled once the whole file passes.
           </p>
           <input
@@ -183,6 +184,7 @@ function EmployeeBulkUpdate({ onDone, showToast }) {
           <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 0 }}>
             Download Existing Employees, correct the details in the sheet, then upload it here. Rows are matched on Employee ID
             and the change shows everywhere in the portal. Blank cells keep the saved value; Username and Password are ignored.
+            Admin rows are included for reference only, leave them as they are.
             Changing a saved bank detail or base salary goes to Accounts for review, filling an empty bank detail saves directly.
           </p>
           <input

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { apiFetch } from "@/lib/api";
 import { usePolling } from "@/hooks/usePolling";
+import LiveDatePicker, { useAttendanceBoard } from "@/components/LiveDatePicker";
 import { useToast } from "@/hooks/useToast";
 import { fmtDate, fmtTime, fmtINR } from "@/lib/formatters";
 import StatCard from "@/components/ui/StatCard";
@@ -292,17 +293,10 @@ function EmployeeDashboard({ user, showToast }) {
 
 // ─── HR Dashboard ─────────────────────────────────────────
 function HRDashboard({ showToast }) {
-  const [today, setToday] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // Today's board refreshes every 60 s while visible; a picked past day loads once.
+  const { viewDate, setViewDate, isToday, records: today, loading } = useAttendanceBoard(60000);
   const [filterType, setFilterType] = useState("all");
 
-  // Refreshes every 60 s while the tab is visible; backs off if the API errors.
-  usePolling(
-    () => apiFetch("/attendance/today")
-      .then((d) => { const recs = d?.records || d; setToday(Array.isArray(recs) ? recs : []); })
-      .finally(() => setLoading(false)),
-    60000,
-  );
 
   const present = today.filter(isPresentAttendance).length;
   const wfh = today.filter((t) => (t.status || "").toLowerCase() === "wfh" || (t.status || "").toLowerCase() === "work_from_home").length;
@@ -324,23 +318,9 @@ function HRDashboard({ showToast }) {
       <div className="page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
         <div>
           <h1 className="syne" style={{ fontSize: 28, fontWeight: 800 }}>Live Monitoring</h1>
-          <p style={{ color: "var(--muted)", marginTop: 4 }}>Today&apos;s real-time attendance overview</p>
+          <p style={{ color: "var(--muted)", marginTop: 4 }}>{isToday ? "Today's real-time attendance overview" : `Attendance overview for ${fmtDate(viewDate)}`}</p>
         </div>
-        <div style={{
-          display: "flex", alignItems: "center", gap: 8,
-          padding: "6px 14px", borderRadius: 999,
-          background: "rgba(16,185,129,0.08)",
-          border: "1px solid rgba(16,185,129,0.25)",
-        }}>
-          <span style={{
-            width: 8, height: 8, borderRadius: "50%",
-            background: "#10B981",
-            boxShadow: "0 0 6px #10B981, 0 0 12px rgba(16,185,129,0.5)",
-            animation: "pulse 2s infinite",
-            display: "inline-block",
-          }} />
-          <span style={{ fontSize: 12, color: "#10B981", fontWeight: 700, letterSpacing: "0.05em" }} className="syne">Live</span>
-        </div>
+        <LiveDatePicker value={viewDate} onChange={setViewDate} />
       </div>
       <div className="grid-stats" style={{ marginBottom: 24 }}>
         <StatCard
@@ -424,16 +404,13 @@ function AdminDashboard({ showToast }) {
 
   const loadStats = async () => {
     try {
-      const [emp, att, perf, departments] = await Promise.all([
+      const [emp, perf, departments] = await Promise.all([
         apiFetch("/employees/").catch(() => []),
-        apiFetch("/attendance/today").catch(() => ({})),
         apiFetch("/performance/dashboard").catch(() => null),
         apiFetch("/departments/").catch(() => []),
       ]);
-      const attRecs = att?.records || att;
       setStats({
         employees: Array.isArray(emp) ? emp : [],
-        attendance: Array.isArray(attRecs) ? attRecs : [],
         perf,
         departments: Array.isArray(departments) ? departments : [],
       });
@@ -446,7 +423,7 @@ function AdminDashboard({ showToast }) {
 
   const allRawEmployees = Array.isArray(stats?.employees) ? stats.employees : [];
   const employees = allRawEmployees.filter((emp) => emp.is_active !== false && emp.status !== "Inactive");
-  const attendance = Array.isArray(stats?.attendance) ? stats.attendance : [];
+  const { viewDate, setViewDate, isToday, records: attendance } = useAttendanceBoard(120000);
   const departments = Array.isArray(stats?.departments) ? stats.departments : [];
 
   const activeEmpUserIds = new Set(employees.map((e) => e.user_id || e.id));
@@ -615,9 +592,10 @@ function AdminDashboard({ showToast }) {
             <div className="page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
               <div>
                 <h2 className="syne" style={{ fontSize: 22, fontWeight: 800 }}>LIVE MONITORING</h2>
-                <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 2 }}>Today&apos;s real-time attendance overview</p>
+                <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 2 }}>{isToday ? "Today's real-time attendance overview" : `Attendance overview for ${fmtDate(viewDate)}`}</p>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                <LiveDatePicker value={viewDate} onChange={setViewDate} />
                 <button
                   type="button"
                   className={filterType === "all" ? "btn-primary" : "btn-ghost"}
@@ -714,8 +692,7 @@ function HODDashboard({ showToast }) {
   const [loading, setLoading] = useState(true);
 
   // Live monitoring state
-  const [today, setToday] = useState([]);
-  const [loadingToday, setLoadingToday] = useState(true);
+  const { viewDate, setViewDate, isToday, records: today, loading: loadingToday } = useAttendanceBoard(60000);
   const [filterType, setFilterType] = useState("all");
 
   useEffect(() => {
@@ -736,16 +713,6 @@ function HODDashboard({ showToast }) {
     };
     load();
   }, []);
-
-  usePolling(
-    () => apiFetch("/attendance/today")
-      .then((d) => {
-        const recs = d?.records || d;
-        setToday(Array.isArray(recs) ? recs : []);
-      })
-      .finally(() => setLoadingToday(false)),
-    60000,
-  );
 
   const openTasks = tasks.filter((task) => (task.status || "").toLowerCase() !== "completed").length;
 
@@ -820,23 +787,9 @@ function HODDashboard({ showToast }) {
               <div className="page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
                 <div>
                   <h1 className="syne" style={{ fontSize: 24, fontWeight: 800 }}>Team Live Monitoring</h1>
-                  <p style={{ color: "var(--muted)", marginTop: 4 }}>Today&apos;s real-time attendance overview for your managed department team</p>
+                  <p style={{ color: "var(--muted)", marginTop: 4 }}>{isToday ? "Today's real-time attendance overview" : `Attendance overview for ${fmtDate(viewDate)}`} for your managed department team</p>
                 </div>
-                <div style={{
-                  display: "flex", alignItems: "center", gap: 8,
-                  padding: "6px 14px", borderRadius: 999,
-                  background: "rgba(16,185,129,0.08)",
-                  border: "1px solid rgba(16,185,129,0.25)",
-                }}>
-                  <span style={{
-                    width: 8, height: 8, borderRadius: "50%",
-                    background: "#10B981",
-                    boxShadow: "0 0 6px #10B981, 0 0 12px rgba(16,185,129,0.5)",
-                    animation: "pulse 2s infinite",
-                    display: "inline-block",
-                  }} />
-                  <span style={{ fontSize: 12, color: "#10B981", fontWeight: 700, letterSpacing: "0.05em" }} className="syne">Live</span>
-                </div>
+                <LiveDatePicker value={viewDate} onChange={setViewDate} />
               </div>
               <div className="grid-stats" style={{ marginBottom: 24 }}>
                 <StatCard

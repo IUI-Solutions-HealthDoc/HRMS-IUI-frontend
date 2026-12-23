@@ -863,7 +863,7 @@ export default function AttendanceHRPage() {
               ) : null}
 
               {allLogsMode === "daily" ? (
-                <input type="date" className="input" style={{ width: "auto" }} value={allLogsDay} onChange={(e) => setAllLogsDay(e.target.value)} />
+                <input type="date" className="input" style={{ width: "auto" }} value={allLogsDay} max={todayIsoDate()} onChange={(e) => e.target.value && setAllLogsDay(e.target.value)} />
               ) : null}
 
               <select className="input" style={{ width: "auto" }} value={allLogsEmpId} onChange={(e) => setAllLogsEmpId(e.target.value)}>

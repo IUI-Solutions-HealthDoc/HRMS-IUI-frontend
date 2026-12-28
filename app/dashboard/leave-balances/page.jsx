@@ -27,12 +27,14 @@ export default function LeaveBalancesPage() {
     cl_taken: "", sl_taken: "", pl_taken: "", period_taken: "",
   });
   const [quotaSaving, setQuotaSaving] = useState(false);
+  const [yearLabel, setYearLabel] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const data = await apiFetch("/leave/balances");
       setBalances(Array.isArray(data?.balances) ? data.balances : []);
+      setYearLabel(data?.year_label || "");
     } catch (error) {
       showToast(error.message, "error");
     } finally {
@@ -150,11 +152,11 @@ export default function LeaveBalancesPage() {
         <div className="card" style={{ marginBottom: 24 }}>
           <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border)" }}>
             <h2 className="syne" style={{ fontSize: 16, fontWeight: 700 }}>Leave Balancing Sheet ({filteredRows.length})</h2>
-            <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 4 }}>Current-year quota, usage, and remaining balance for every active employee.</div>
+            <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 4 }}>Remaining and total leave for every active employee{yearLabel ? ` · Leave year ${yearLabel}` : ""}. Unused leave can be taken until the last day of the leave year.</div>
           </div>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Employee</th><th>Department</th><th>Casual (Taken / Total)</th><th>Sick (Taken / Total)</th><th>Privileged (Taken / Total)</th><th>Period (Taken / Total)</th>{canEditLeaveQuotas ? <th>Action</th> : null}</tr></thead>
+              <thead><tr><th>Employee</th><th>Department</th><th>Casual (Remaining / Total)</th><th>Sick (Remaining / Total)</th><th>Privileged (Remaining / Total)</th><th>Period (Remaining / Total)</th>{canEditLeaveQuotas ? <th>Action</th> : null}</tr></thead>
               <tbody>
                 {pageRows.map((row) => <tr key={row.emp_id}>
                   <td>
@@ -174,10 +176,10 @@ export default function LeaveBalancesPage() {
                     <div style={{ color: "var(--muted)", fontSize: 11 }}>{row.emp_id}</div>
                   </td>
                   <td>{row.department || "—"}</td>
-                  <td><b>{row.casual.used} / {row.casual.total}</b></td>
-                  <td><b>{row.sick.used} / {row.sick.total}</b></td>
-                  <td><b>{row.privileged.used} / {row.privileged.total}</b>{row.privileged.carry_forward > 0 ? <div style={{ color: "var(--muted)", fontSize: 11 }}>incl. {row.privileged.carry_forward} carried forward</div> : null}</td>
-                  <td><b>{row.period ? `${row.period.used} / ${row.period.total}` : (row.gender?.toLowerCase() === "female" ? "0 / 12" : "—")}</b></td>
+                  <td><b>{row.casual.remaining} / {row.casual.total}</b></td>
+                  <td><b>{row.sick.remaining} / {row.sick.total}</b></td>
+                  <td><b>{row.privileged.remaining} / {row.privileged.total}</b>{row.privileged.carry_forward > 0 ? <div style={{ color: "var(--muted)", fontSize: 11 }}>incl. {row.privileged.carry_forward} carried forward</div> : null}</td>
+                  <td><b>{row.period ? `${row.period.remaining} / ${row.period.total}` : (row.gender?.toLowerCase() === "female" ? "12 / 12" : "—")}</b></td>
                   {canEditLeaveQuotas ? <td><button className="btn-ghost" style={{ padding: "6px 12px", fontSize: 12 }} onClick={() => openQuotaEditor(row)}>Edit Quotas</button></td> : null}
                 </tr>)}
                 {!loading && filteredRows.length === 0 ? <tr><td colSpan={canEditLeaveQuotas ? 7 : 6} style={{ color: "var(--muted)" }}>No employee balances available.</td></tr> : null}
@@ -215,7 +217,7 @@ export default function LeaveBalancesPage() {
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                       <span style={{ fontWeight: 600, fontSize: 13 }}>{label}</span>
                       <span style={{ fontSize: 12, color: "var(--muted)" }}>
-                        Display: <b style={{ color: "var(--foreground)" }}>{taken} / {total}</b>
+                        Remaining: <b style={{ color: "var(--foreground)" }}>{Math.max(0, total - taken)} / {total}</b>
                       </span>
                     </div>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
@@ -246,7 +248,7 @@ export default function LeaveBalancesPage() {
                 );
               })}
             </div>
-            <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 12 }}>Editing Taken Leaves increases used leaves (e.g. 4/10) without deducting total annual entitlement.</div>
+            <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 12 }}>Enter the leaves already taken; the balance shows Remaining / Total (e.g. 4 taken of 10 shows 6 / 10).</div>
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 20 }}>
               <button className="btn-ghost" disabled={quotaSaving} onClick={() => setQuotaEditor(null)}>Cancel</button>
               <button className="btn-primary" disabled={quotaSaving} onClick={saveLeaveQuotas}>{quotaSaving ? "Saving…" : "Save Quotas"}</button>

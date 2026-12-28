@@ -8,8 +8,8 @@ import EmptyState from "@/components/ui/EmptyState";
 import Loader from "@/components/ui/Loader";
 
 export default function TeamSetupPage() {
-  const { role } = useAuth();
-  const canAssignTl = role === "hod";
+  const { role, user } = useAuth();
+  const canAssignTl = role === "hod" || Boolean(user?.is_hod);
   const [team, setTeam] = useState([]);
   const [loading, setLoading] = useState(true);
   const [savingEmpId, setSavingEmpId] = useState("");

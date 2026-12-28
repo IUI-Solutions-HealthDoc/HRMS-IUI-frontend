@@ -110,7 +110,12 @@ export default function Sidebar({ sidebarOpen, onClose }) {
     }
   };
 
-  const items = (NAV_ITEMS[role] || NAV_ITEMS.employee).filter((item) => {
+  // An HOD who also has HR access works in the HR portal and keeps the HOD-only pages.
+  const baseItems = NAV_ITEMS[role] || NAV_ITEMS.employee;
+  const hodExtras = role === "hr" && user?.is_hod
+    ? NAV_ITEMS.hod.filter((item) => !baseItems.some((own) => own.href === item.href))
+    : [];
+  const items = [...baseItems, ...hodExtras].filter((item) => {
     // Ghost works on everyone's data, not the borrowed account's own pages.
     if (isGhost && GHOST_HIDDEN_ITEMS.has(item.id)) return false;
     if (item.id === "payslip") {

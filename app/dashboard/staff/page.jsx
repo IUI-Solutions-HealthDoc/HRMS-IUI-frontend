@@ -17,6 +17,12 @@ import BankProofField from "@/components/BankProofField";
 import { validateEmail, validateStrongPassword, validateBaseSalary, sanitizeNumericInput } from "@/lib/validators";
 
 // Bank details are optional when adding an employee and can be filled in later (Ritik, 2026-12-22).
+
+// One role per employee, except HR + HOD: an HOD with HR access sees every employee like HR (Ritik, 2026-12-28).
+function rolesAllowed(f) {
+  const on = ["is_hr", "is_accounts", "is_hod", "is_tl", "is_superuser"].filter((key) => f[key]);
+  return on.length <= 1 || (on.length === 2 && f.is_hr && f.is_hod);
+}
 const BLANK_BANK = { beneficiary_name: "", bank_name: "", ifsc_code: "", bank_branch: "", bank_account: "", account_type: "Savings" };
 const BANK_TEXT_FIELDS = ["beneficiary_name", "bank_name", "ifsc_code", "bank_branch", "bank_account"];
 
@@ -221,8 +227,8 @@ export default function StaffPage() {
       showToast("Email is required", "error");
       return;
     }
-    if ([form.is_hr, form.is_accounts, form.is_hod, form.is_tl, form.is_superuser].filter(Boolean).length > 1) {
-      showToast("Select only one role for an employee", "error");
+    if (!rolesAllowed(form)) {
+      showToast("Select only one role for an employee (HR can be combined with HOD)", "error");
       return;
     }
     const pwdCheck = validateStrongPassword(form.password);
@@ -331,8 +337,8 @@ export default function StaffPage() {
       showToast("Please enter a valid email address", "error");
       return;
     }
-    if ([editForm.is_hr, editForm.is_accounts, editForm.is_hod, editForm.is_tl].filter(Boolean).length > 1) {
-      showToast("Select only one role for an employee", "error");
+    if (!rolesAllowed(editForm)) {
+      showToast("Select only one role for an employee (HR can be combined with HOD)", "error");
       return;
     }
     if (editForm.base_salary !== "") {
@@ -1381,9 +1387,9 @@ export default function StaffPage() {
             <label style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer", fontSize: 14 }}>
               <input type="checkbox" checked={!form.is_hr && !form.is_accounts && !form.is_hod && !form.is_tl && !form.is_superuser} disabled /> Employee Role
             </label>
-            {isAdmin && <label style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer", fontSize: 14 }}><input type="checkbox" checked={form.is_hr} onChange={(e) => setForm((f) => ({ ...f, is_hr: e.target.checked, is_accounts: false, is_hod: false, is_tl: false, is_superuser: false }))} /> HR Role</label>}
+            {isAdmin && <label style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer", fontSize: 14 }}><input type="checkbox" checked={form.is_hr} onChange={(e) => setForm((f) => ({ ...f, is_hr: e.target.checked, is_accounts: false, is_tl: false, is_superuser: false }))} /> HR Role</label>}
             {isAdmin && <label style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer", fontSize: 14 }}><input type="checkbox" checked={form.is_accounts} onChange={(e) => setForm((f) => ({ ...f, is_accounts: e.target.checked, is_hr: false, is_hod: false, is_tl: false, is_superuser: false }))} /> Accounts Role</label>}
-            {isAdmin && <label style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer", fontSize: 14 }}><input type="checkbox" checked={form.is_hod} onChange={(e) => setForm((f) => ({ ...f, is_hod: e.target.checked, is_hr: false, is_accounts: false, is_tl: false, is_superuser: false, hod_department_ids: e.target.checked ? withPrimaryDepartment(f.hod_department_ids, parseDepartmentId(f.department_id)) : f.hod_department_ids }))} /> HOD Role</label>}
+            {isAdmin && <label style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer", fontSize: 14 }}><input type="checkbox" checked={form.is_hod} onChange={(e) => setForm((f) => ({ ...f, is_hod: e.target.checked, is_accounts: false, is_tl: false, is_superuser: false, hod_department_ids: e.target.checked ? withPrimaryDepartment(f.hod_department_ids, parseDepartmentId(f.department_id)) : f.hod_department_ids }))} /> HOD Role</label>}
             {isAdmin && <label style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer", fontSize: 14 }}><input type="checkbox" checked={form.is_tl} onChange={(e) => setForm((f) => ({ ...f, is_tl: e.target.checked, is_hr: false, is_accounts: false, is_hod: false, is_superuser: false }))} /> TL Role</label>}
             {isAdmin && <label style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer", fontSize: 14 }}><input type="checkbox" checked={form.is_superuser || false} onChange={(e) => setForm((f) => ({ ...f, is_superuser: e.target.checked, is_hr: false, is_accounts: false, is_hod: false, is_tl: false }))} /> Admin / Manager Role</label>}
           </div>
@@ -1634,9 +1640,9 @@ export default function StaffPage() {
           <div style={{ height: 1, background: "var(--border)", margin: "20px 0" }} />
 
           {isAdmin && !editModal.is_superuser ? <div style={{ display: "flex", gap: 20, flexWrap: "wrap", marginTop: 4, marginBottom: 12 }}>
-            <label style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer", fontSize: 14 }}><input type="checkbox" checked={editForm.is_hr} onChange={(e) => setEditForm((f) => ({ ...f, is_hr: e.target.checked, is_accounts: false, is_hod: false, is_tl: false }))} /> HR Role</label>
+            <label style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer", fontSize: 14 }}><input type="checkbox" checked={editForm.is_hr} onChange={(e) => setEditForm((f) => ({ ...f, is_hr: e.target.checked, is_accounts: false, is_tl: false }))} /> HR Role</label>
             <label style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer", fontSize: 14 }}><input type="checkbox" checked={editForm.is_accounts} onChange={(e) => setEditForm((f) => ({ ...f, is_accounts: e.target.checked, is_hr: false, is_hod: false, is_tl: false }))} /> Accounts</label>
-            <label style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer", fontSize: 14 }}><input type="checkbox" checked={editForm.is_hod} onChange={(e) => setEditForm((f) => ({ ...f, is_hod: e.target.checked, is_hr: false, is_accounts: false, is_tl: false, hod_department_ids: e.target.checked ? withPrimaryDepartment(f.hod_department_ids, parseDepartmentId(f.department_id)) : f.hod_department_ids }))} /> HOD</label>
+            <label style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer", fontSize: 14 }}><input type="checkbox" checked={editForm.is_hod} onChange={(e) => setEditForm((f) => ({ ...f, is_hod: e.target.checked, is_accounts: false, is_tl: false, hod_department_ids: e.target.checked ? withPrimaryDepartment(f.hod_department_ids, parseDepartmentId(f.department_id)) : f.hod_department_ids }))} /> HOD</label>
             <label style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer", fontSize: 14 }}><input type="checkbox" checked={editForm.is_tl} onChange={(e) => setEditForm((f) => ({ ...f, is_tl: e.target.checked, is_hr: false, is_accounts: false, is_hod: false }))} /> TL</label>
             <label style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer", fontSize: 14 }}><input type="checkbox" checked={editForm.is_active} onChange={(e) => setEditForm((f) => ({ ...f, is_active: e.target.checked }))} /> Active</label>
           </div> : null}
@@ -1711,7 +1717,7 @@ export default function StaffPage() {
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                       <span style={{ fontWeight: 600, fontSize: 13 }}>{label}</span>
                       <span style={{ fontSize: 12, color: "var(--muted)" }}>
-                        Display: <b style={{ color: "var(--foreground)" }}>{taken} / {total}</b>
+                        Remaining: <b style={{ color: "var(--foreground)" }}>{Math.max(0, total - taken)} / {total}</b>
                       </span>
                     </div>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
@@ -1742,7 +1748,7 @@ export default function StaffPage() {
                 );
               })}
               <p style={{ margin: "4px 0 0", fontSize: 11, color: "var(--muted)" }}>
-                Editing Taken Leaves increases used leaves (e.g. 4/10) without deducting total annual entitlement.
+                Enter the leaves already taken; the balance shows Remaining / Total (e.g. 4 taken of 10 shows 6 / 10).
               </p>
             </div>
           )}

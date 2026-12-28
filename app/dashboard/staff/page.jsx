@@ -31,6 +31,9 @@ export default function StaffPage() {
   const isAdmin = role === "admin";
   const isHR = role === "hr";
   const canEditStaff = isAdmin || isHR;
+  // An HOD with HR access may activate and deactivate employees but has no payroll (Ritik, 2026-12-28).
+  const isHrHod = isHR && Boolean(user?.is_hod);
+  const canDeactivate = isAdmin || isHrHod;
   const canEditLeaveBalances = isAdmin || isHR;
 
   const [staff, setStaff] = useState([]);
@@ -1183,7 +1186,7 @@ export default function StaffPage() {
                             ✏️ Edit
                           </button>
                         )}
-                        {isAdmin && e.is_active && e.user_id !== user?.id && (
+                        {canDeactivate && e.is_active && e.user_id !== user?.id && (
                           <button className="btn-danger" style={{ padding: "6px 14px", fontSize: 12 }} onClick={() => deactivate(e.emp_id)}>
                             Deactivate
                           </button>
@@ -1372,7 +1375,7 @@ export default function StaffPage() {
               </div>
             </div>
           </div>
-          <div style={{ marginTop: 16, padding: "12px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border)", borderRadius: 8 }}>
+          <div style={{ marginTop: 16, padding: "12px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border)", borderRadius: 8, display: isHrHod ? "none" : undefined }}>
             <div className="label" style={{ fontWeight: 700, fontSize: 13, marginBottom: 8, color: "var(--primary)" }}>🏦 Bank Account Details <span style={{ fontWeight: 400, color: "var(--muted)", fontSize: 11 }}>(optional, can be added later)</span></div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
               <div className="form-group"><label className="label">Account Holder Name</label><input className="input" maxLength={150} placeholder="As printed on passbook / cheque" value={form.beneficiary_name || ""} onChange={(e) => setForm((f) => ({ ...f, beneficiary_name: e.target.value }))} /></div>
@@ -1541,7 +1544,7 @@ export default function StaffPage() {
             <div className="form-group"><label className="label">Joining Date</label><input className="input" type="date" value={editForm.joining_date || ""} onChange={(e) => setEditForm((f) => ({ ...f, joining_date: e.target.value }))} /></div>
             <div className="form-group"><label className="label">Probation Period End Date</label><input className="input" type="date" min={editForm.joining_date || undefined} value={editForm.probation_end_date || ""} onChange={(e) => setEditForm((f) => ({ ...f, probation_end_date: e.target.value }))} /></div>
             {isAdmin && <div className="form-group"><label className="label">Base Salary (₹)</label><input className="input" type="number" min="0" max="10000000" placeholder="0 - 1,00,00,000" value={editForm.base_salary} onChange={(e) => setEditForm((f) => ({ ...f, base_salary: sanitizeNumericInput(e.target.value, true) }))} /></div>}
-            <div style={{ gridColumn: "1 / -1", marginTop: 8, padding: "12px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border)", borderRadius: 8 }}>
+            <div style={{ gridColumn: "1 / -1", marginTop: 8, padding: "12px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border)", borderRadius: 8, display: isHrHod ? "none" : undefined }}>
               <div className="label" style={{ fontWeight: 700, fontSize: 13, marginBottom: 8, color: "var(--primary)" }}>🏦 Bank Account Details (used by Accounts for salary transfer)</div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
                 <div className="form-group"><label className="label">Account Holder Name</label><input className="input" maxLength={150} placeholder="As printed on passbook / cheque" value={editForm.beneficiary_name} onChange={(e) => setEditForm((f) => ({ ...f, beneficiary_name: e.target.value }))} /></div>

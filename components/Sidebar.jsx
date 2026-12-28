@@ -115,7 +115,10 @@ export default function Sidebar({ sidebarOpen, onClose }) {
   const hodExtras = role === "hr" && user?.is_hod
     ? NAV_ITEMS.hod.filter((item) => !baseItems.some((own) => own.href === item.href))
     : [];
+  // Payroll stays out of an HOD account with HR access (Ritik, 2026-12-28).
+  const noPayroll = role === "hr" && user?.is_hod;
   const items = [...baseItems, ...hodExtras].filter((item) => {
+    if (noPayroll && (item.id === "payroll" || item.id === "appraisal")) return false;
     // Ghost works on everyone's data, not the borrowed account's own pages.
     if (isGhost && GHOST_HIDDEN_ITEMS.has(item.id)) return false;
     if (item.id === "payslip") {

@@ -13,6 +13,7 @@ export default function ExportsPage() {
   const [year, setYear] = useState(new Date().getFullYear());
   const [department, setDepartment] = useState("");
   const [employee, setEmployee] = useState("");
+  const [employeeQuery, setEmployeeQuery] = useState("");
   const [departments, setDepartments] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [showToast, toastNode] = useToast();
@@ -78,12 +79,46 @@ export default function ExportsPage() {
           </div> : null}
           <div className="form-group">
             <label className="label">{isAccounts ? "Employee (optional)" : "Employee"}</label>
-            <input className="input" list="emp-search-list" placeholder="Type to search employees…" value={employee ? `${employee} - ${(employees.find((e) => e.emp_id === employee) || {}).first_name || ""} ${(employees.find((e) => e.emp_id === employee) || {}).last_name || ""}`.trim() : ""} onChange={(e) => { const val = e.target.value; const match = employees.find((emp) => `${emp.emp_id} - ${emp.first_name} ${emp.last_name}` === val); setEmployee(match ? match.emp_id : (val === "" ? "" : employee)); if (val === "") setEmployee(""); }} onBlur={(e) => { if (!e.target.value) setEmployee(""); }} />
+            <input
+              className="input"
+              list="emp-search-list"
+              placeholder="Type to search employees…"
+              value={employeeQuery}
+              onChange={(e) => {
+                const val = e.target.value;
+                setEmployeeQuery(val);
+                if (!val.trim()) {
+                  setEmployee("");
+                  return;
+                }
+                const norm = val.trim().toLowerCase();
+                const match = employees.find((emp) =>
+                  `${emp.emp_id} - ${emp.first_name} ${emp.last_name}`.trim().toLowerCase() === norm ||
+                  (emp.emp_id || "").toLowerCase() === norm
+                );
+                setEmployee(match ? match.emp_id : "");
+              }}
+              onBlur={() => {
+                if (!employee && employeeQuery.trim()) {
+                  const norm = employeeQuery.trim().toLowerCase();
+                  const match = employees.find((emp) =>
+                    `${emp.emp_id} - ${emp.first_name} ${emp.last_name}`.trim().toLowerCase() === norm ||
+                    (emp.emp_id || "").toLowerCase() === norm
+                  );
+                  if (match) {
+                    setEmployee(match.emp_id);
+                    setEmployeeQuery(`${match.emp_id} - ${match.first_name} ${match.last_name}`.trim());
+                  } else {
+                    setEmployeeQuery("");
+                  }
+                }
+              }}
+            />
             <datalist id="emp-search-list">
               <option value="">All employees</option>
               {employees.map((item) => <option key={item.emp_id} value={`${item.emp_id} - ${item.first_name} ${item.last_name}`} />)}
             </datalist>
-            {employee && <button type="button" onClick={() => setEmployee("")} style={{ fontSize: 11, color: "#ef4444", background: "none", border: "none", cursor: "pointer", padding: "4px 0", marginTop: 2 }}>✕ Clear</button>}
+            {(employee || employeeQuery) && <button type="button" onClick={() => { setEmployee(""); setEmployeeQuery(""); }} style={{ fontSize: 11, color: "#ef4444", background: "none", border: "none", cursor: "pointer", padding: "4px 0", marginTop: 2 }}>✕ Clear</button>}
           </div>
         </div>
       </div>

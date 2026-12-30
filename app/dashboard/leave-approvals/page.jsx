@@ -130,7 +130,11 @@ export default function LeaveApprovalsPage() {
   }, [load]);
 
   async function updateLeave(item, action, customComment) {
-    const actionLabel = action === "approve_paid" ? "Paid" : action === "approve_unpaid" ? "Unpaid" : "Rejected";
+    const actionLabel =
+      action === "approve_paid" ? "Paid"
+      : action === "approve_unpaid" ? "Unpaid"
+      : action === "unapprove" ? "Unapproved (Pending)"
+      : "Rejected";
     const empName = item.name || item.emp_id || "Employee";
     const subject = item.subject || "No Subject";
     if (!confirm(`Are you sure you want to mark this leave as ${actionLabel} for ${empName} (Subject: ${subject})?`)) {
@@ -147,10 +151,15 @@ export default function LeaveApprovalsPage() {
       if (selectedLeave && selectedLeave.id === item.id) {
         setSelectedLeave(prev => ({
           ...prev,
-          status: action === "reject" ? "Rejected" : "Approved",
+          status: action === "reject" ? "Rejected" : action === "unapprove" ? "Pending" : "Approved",
           is_paid: action === "approve_paid",
+          action_by_name: action === "unapprove" ? null : prev?.action_by_name,
+          action_by_role: action === "unapprove" ? null : prev?.action_by_role,
           approver_comment: finalComment || prev?.approver_comment,
         }));
+        apiFetch(`/leave/balance?emp_id=${item.emp_id || item.employee_id}`)
+          .then(data => setSelectedBalance(data))
+          .catch(() => {});
       }
     } catch (error) {
       showToast(error.message, "error");
@@ -506,6 +515,14 @@ export default function LeaveApprovalsPage() {
                                   </button>
                                 )}
                                 <button
+                                  className="btn-ghost"
+                                  style={{ padding: "4px 8px", fontSize: 11 }}
+                                  title="Mark unapproved and move back to Pending"
+                                  onClick={(e) => { e.stopPropagation(); updateLeave(item, "unapprove"); }}
+                                >
+                                  Unapprove
+                                </button>
+                                <button
                                   className="btn-danger"
                                   style={{ padding: "4px 8px", fontSize: 11 }}
                                   onClick={(e) => { e.stopPropagation(); updateLeave(item, "reject"); }}
@@ -846,6 +863,14 @@ export default function LeaveApprovalsPage() {
                         Mark as Paid
                       </button>
                     )}
+                    <button
+                      className="btn-ghost"
+                      style={{ padding: "6px 14px", fontSize: 12 }}
+                      title="Mark unapproved and move back to Pending"
+                      onClick={() => updateLeave(selectedLeave, "unapprove")}
+                    >
+                      Unapprove (Pending)
+                    </button>
                     <button className="btn-danger" style={{ padding: "6px 14px", fontSize: 12 }} onClick={() => updateLeave(selectedLeave, "reject")}>
                       Reject Leave
                     </button>

@@ -15,18 +15,26 @@ export default function AppraisalPage() {
   const isAdmin = role === "admin";
   const isAccounts = role === "accounts";
   const isHR = role === "hr";
+  const canCreate = isHR || isAdmin;
   const canView = isAdmin || isAccounts || isHR;
   const [requests, setRequests] = useState([]);
   const [appraisalLimit, setAppraisalLimit] = useState(100);
   const [targets, setTargets] = useState([]);
-  const [requestForm, setRequestForm] = useState({ employee_emp_id: "", increment_percent: "", justification: "", effective_from: "" });
+  const [requestForm, setRequestForm] = useState({
+    employee_emp_id: "",
+    mode: "percent",
+    increment_percent: "",
+    increment_amount: "",
+    justification: "",
+    effective_from: "",
+  });
   const [editingId, setEditingId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
   const PER_PAGE = 10;
   const [showToast, toastNode] = useToast();
-  const showFinancialColumns = isAdmin || isAccounts;
+  const showFinancialColumns = isAdmin || isAccounts || isHR;
 
   const load = useCallback(async () => {
     if (!canView) {
@@ -40,12 +48,16 @@ export default function AppraisalPage() {
         apiFetch(`/performance/increment-requests?status=all`),
         apiFetch("/performance/increment-limit"),
       ];
-      if (isHR) promises.push(apiFetch("/employees"));
+      if (canCreate) promises.push(apiFetch("/employees"));
       const [d, limitData, employeeData] = await Promise.all(promises);
       setRequests(Array.isArray(d) ? d : []);
       setAppraisalLimit(Number(limitData?.max_increment_percent) || 100);
-      if (isHR) {
-        const employees = (Array.isArray(employeeData) ? employeeData : []).filter((item) => !item.is_accounts && !item.is_superuser);
+      if (canCreate) {
+        const employees = (Array.isArray(employeeData) ? employeeData : []).filter((item) =>
+          isAdmin
+            ? item.is_active !== false && !item.is_superuser
+            : item.is_active !== false && !item.is_accounts && !item.is_superuser
+        );
         setTargets(employees);
         setRequestForm((current) => current.employee_emp_id || employees.length === 0
           ? current
@@ -53,10 +65,10 @@ export default function AppraisalPage() {
       }
     } catch {
       setRequests([]);
-      if (isHR) setTargets([]);
+      if (canCreate) setTargets([]);
     }
     setLoading(false);
-  }, [canView, isHR]);
+  }, [canCreate, canView, isAdmin]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -82,42 +94,58 @@ export default function AppraisalPage() {
 
   async function submitIncrementRequest(e) {
     e.preventDefault();
-    if (!isHR) return;
-    const percent = Number(requestForm.increment_percent);
+    if (!canCreate) return;
     if (!requestForm.employee_emp_id) {
       showToast("Select an employee", "error");
       return;
     }
-    if (!Number.isFinite(percent) || percent <= 0) {
-      showToast("Enter a valid increment percentage", "error");
-      return;
+    const selectedEmp = targets.find((t) => t.emp_id === requestForm.employee_emp_id);
+    const baseSalary = Number(selectedEmp?.base_salary || 0);
+    const payload = {
+      employee_emp_id: requestForm.employee_emp_id,
+      justification: requestForm.justification.trim(),
+    };
+
+    if (requestForm.mode === "amount") {
+      const amount = Number(requestForm.increment_amount);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        showToast("Enter a valid increment amount to add", "error");
+        return;
+      }
+      if (!isAdmin && baseSalary > 0 && (amount / baseSalary) * 100 > appraisalLimit) {
+        showToast(`Increment cannot exceed the appraisal limit of ${appraisalLimit}%`, "error");
+        return;
+      }
+      payload.increment_amount = amount;
+    } else {
+      const percent = Number(requestForm.increment_percent);
+      if (!Number.isFinite(percent) || percent <= 0) {
+        showToast("Enter a valid increment percentage", "error");
+        return;
+      }
+      if (!isAdmin && percent > appraisalLimit) {
+        showToast(`Increment cannot exceed the appraisal limit of ${appraisalLimit}%`, "error");
+        return;
+      }
+      payload.increment_percent = percent;
     }
-    if (percent > appraisalLimit) {
-      showToast(`Increment cannot exceed the appraisal limit of ${appraisalLimit}%`, "error");
-      return;
-    }
-    if (!requestForm.justification.trim()) {
+
+    if (!payload.justification) {
       showToast("Justification is required", "error");
       return;
     }
+    if (requestForm.effective_from) payload.effective_from = requestForm.effective_from;
 
     setSubmitting(true);
     try {
-      const payload = {
-        employee_emp_id: requestForm.employee_emp_id,
-        increment_percent: percent,
-        justification: requestForm.justification.trim(),
-      };
-      if (requestForm.effective_from) payload.effective_from = requestForm.effective_from;
-
-      await apiFetch(editingId ? `/performance/increment-requests/${editingId}` : "/performance/increment-request", {
+      const res = await apiFetch(editingId ? `/performance/increment-requests/${editingId}` : "/performance/increment-request", {
         method: editingId ? "PUT" : "POST",
         body: JSON.stringify(payload),
       });
 
-      showToast(editingId ? "Appraisal request updated" : "Increment request sent to Accounts review");
+      showToast(res?.message || (editingId ? "Appraisal request updated" : isAdmin ? "Appraisal approved directly" : "Increment request sent to Accounts review"));
       setEditingId(null);
-      setRequestForm((current) => ({ ...current, increment_percent: "", justification: "", effective_from: "" }));
+      setRequestForm((current) => ({ ...current, increment_percent: "", increment_amount: "", justification: "", effective_from: "" }));
       load();
     } catch (e) {
       showToast(e.message, "error");
@@ -130,7 +158,9 @@ export default function AppraisalPage() {
     setEditingId(request.id);
     setRequestForm({
       employee_emp_id: request.emp_id,
+      mode: "percent",
       increment_percent: String(request.increment_percent || ""),
+      increment_amount: String(request.increment_amount || ""),
       justification: request.justification || "",
       effective_from: request.effective_from || "",
     });
@@ -139,14 +169,19 @@ export default function AppraisalPage() {
 
   function cancelEdit() {
     setEditingId(null);
-    setRequestForm((current) => ({ ...current, increment_percent: "", justification: "", effective_from: "" }));
+    setRequestForm((current) => ({ ...current, increment_percent: "", increment_amount: "", justification: "", effective_from: "" }));
   }
+
+  const selectedEmp = targets.find((t) => t.emp_id === requestForm.employee_emp_id);
+  const selectedSalary = Number(selectedEmp?.base_salary || 0);
+  const enteredPercent = Number(requestForm.increment_percent);
+  const enteredAmount = Number(requestForm.increment_amount);
 
   const heading = isAccounts ? "Appraisal Review Queue" : "Salary Appraisal Approvals";
   const subheading = isAccounts
     ? "Review HR appraisals, verify amount impact, and forward to Admin"
     : (isAdmin
-      ? "Review account-verified appraisals and finalize approval"
+      ? "Create direct appraisals or review account-verified requests and finalize approval"
       : "Create and track appraisals from HR");
 
   const emptyTitle = isAccounts
@@ -157,28 +192,87 @@ export default function AppraisalPage() {
     <div>
       <div className="page-header"><h1 className="syne" style={{ fontSize: 28, fontWeight: 800 }}>{heading}</h1><p style={{ color: "var(--muted)", marginTop: 4 }}>{subheading}</p></div>
 
-      {isHR ? (
+      {canCreate ? (
         <div className="card" style={{ padding: 20, marginBottom: 16 }}>
-          <div style={{ fontWeight: 700, marginBottom: 12 }}>{editingId ? "Edit Pending Appraisal" : "Create Appraisal"}</div>
+          <div style={{ fontWeight: 700, marginBottom: 12 }}>{editingId ? "Edit Pending Appraisal" : isAdmin ? "Direct Appraisal (Admin)" : "Create Appraisal"}</div>
           <form onSubmit={submitIncrementRequest}>
             <div className="form-row">
               <div className="form-group">
                 <label className="label">Employee <span style={{ color: "#ef4444" }}>*</span></label>
-                <select className="input" disabled={Boolean(editingId)} value={requestForm.employee_emp_id} onChange={(e) => setRequestForm((current) => ({ ...current, employee_emp_id: e.target.value, increment_percent: "", justification: "", effective_from: "" }))}>
+                <select className="input" disabled={Boolean(editingId)} value={requestForm.employee_emp_id} onChange={(e) => setRequestForm((current) => ({ ...current, employee_emp_id: e.target.value, increment_percent: "", increment_amount: "", justification: "", effective_from: "" }))}>
                   <option value="">Select employee</option>
                   {targets.map((item) => <option key={item.emp_id} value={item.emp_id}>{item.emp_id} - {item.first_name} {item.last_name}</option>)}
                 </select>
-                {(() => { const sel = targets.find((t) => t.emp_id === requestForm.employee_emp_id); return sel ? <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 6 }}>Current Salary: <strong style={{ color: "var(--text)" }}>{fmtINR(sel.base_salary)}</strong> · Dept: {sel.department || "—"}</div> : null; })()}
+                {selectedEmp ? <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 6 }}>Current Salary: <strong style={{ color: "var(--text)" }}>{fmtINR(selectedEmp.base_salary)}</strong> · Dept: {selectedEmp.department || "—"}</div> : null}
               </div>
               <div className="form-group">
-                <label className="label">Increment % <span style={{ color: "#ef4444" }}>*</span></label>
-                <input className="input" type="number" step="0.01" min="0.01" max={appraisalLimit} value={requestForm.increment_percent} onChange={(e) => setRequestForm((current) => ({ ...current, increment_percent: e.target.value }))} placeholder="e.g. 8" />
-                <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 6 }}>Maximum appraisal limit: <strong>{appraisalLimit}%</strong></div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
+                  <label className="label" style={{ marginBottom: 0 }}>
+                    {requestForm.mode === "amount" ? "Amount to Add (₹)" : "Increment %"} <span style={{ color: "#ef4444" }}>*</span>
+                  </label>
+                  <div style={{ display: "flex", gap: 4 }}>
+                    <button
+                      type="button"
+                      className={requestForm.mode === "percent" ? "btn-primary" : "btn-ghost"}
+                      style={{ padding: "4px 10px", fontSize: 12 }}
+                      onClick={() => setRequestForm((current) => ({ ...current, mode: "percent" }))}
+                    >
+                      Percentage (%)
+                    </button>
+                    <button
+                      type="button"
+                      className={requestForm.mode === "amount" ? "btn-primary" : "btn-ghost"}
+                      style={{ padding: "4px 10px", fontSize: 12 }}
+                      onClick={() => setRequestForm((current) => ({ ...current, mode: "amount" }))}
+                    >
+                      Direct Amount (₹)
+                    </button>
+                  </div>
+                </div>
+                {requestForm.mode === "amount" ? (
+                  <input
+                    className="input"
+                    type="number"
+                    step="1"
+                    min="1"
+                    value={requestForm.increment_amount}
+                    onChange={(e) => setRequestForm((current) => ({ ...current, increment_amount: e.target.value }))}
+                    placeholder="e.g. 5000"
+                  />
+                ) : (
+                  <input
+                    className="input"
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    max={isAdmin ? undefined : appraisalLimit}
+                    value={requestForm.increment_percent}
+                    onChange={(e) => setRequestForm((current) => ({ ...current, increment_percent: e.target.value }))}
+                    placeholder="e.g. 10"
+                  />
+                )}
+                {selectedSalary > 0 && requestForm.mode === "percent" && Number.isFinite(enteredPercent) && enteredPercent > 0 ? (
+                  <div style={{ fontSize: 12, color: "#10b981", marginTop: 6, fontWeight: 600 }}>
+                    Adds +{fmtINR(Math.round((selectedSalary * enteredPercent)) / 100)} · Proposed Salary: {fmtINR(selectedSalary + Math.round((selectedSalary * enteredPercent)) / 100)}
+                  </div>
+                ) : null}
+                {selectedSalary > 0 && requestForm.mode === "amount" && Number.isFinite(enteredAmount) && enteredAmount > 0 ? (
+                  <div style={{ fontSize: 12, color: "#10b981", marginTop: 6, fontWeight: 600 }}>
+                    Equivalent: +{((enteredAmount / selectedSalary) * 100).toFixed(2)}% · Proposed Salary: {fmtINR(selectedSalary + enteredAmount)}
+                  </div>
+                ) : null}
+                <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>
+                  {isAdmin ? "Applies immediately upon submission (no % limit for Admin)" : <>Maximum appraisal limit: <strong>{appraisalLimit}%</strong></>}
+                </div>
               </div>
               <div className="form-group">
                 <label className="label">Effective From</label>
-                <input className="input" type="date" min={new Date().toISOString().split("T")[0]} value={requestForm.effective_from} onChange={(e) => setRequestForm((current) => ({ ...current, effective_from: e.target.value }))} />
-                <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 6 }}>Once Admin approves, the new salary applies from the 1st of the next month (or the month chosen here, if later).</div>
+                <input className="input" type="date" value={requestForm.effective_from} onChange={(e) => setRequestForm((current) => ({ ...current, effective_from: e.target.value }))} />
+                <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 6 }}>
+                  {isAdmin
+                    ? "Pick any past, current, or future date. Leave blank to apply from the 1st of next month."
+                    : "Pick any past, current, or future date. Leave blank to apply from the 1st of next month once approved."}
+                </div>
               </div>
             </div>
             <div className="form-group">
@@ -186,7 +280,9 @@ export default function AppraisalPage() {
               <textarea className="input" rows={3} value={requestForm.justification} onChange={(e) => setRequestForm((current) => ({ ...current, justification: e.target.value }))} placeholder="Reason for this appraisal" />
             </div>
             <div style={{ display: "flex", gap: 8 }}>
-              <button className="btn-primary" type="submit" disabled={submitting || loading}>{submitting ? "Submitting..." : editingId ? "Save Changes" : "Submit to Accounts"}</button>
+              <button className="btn-primary" type="submit" disabled={submitting || loading}>
+                {submitting ? (isAdmin ? "Applying..." : "Submitting...") : editingId ? "Save Changes" : isAdmin ? "Approve & Apply Appraisal" : "Submit to Accounts"}
+              </button>
               {editingId ? <button className="btn-ghost" type="button" onClick={cancelEdit}>Cancel Edit</button> : null}
             </div>
           </form>
@@ -218,7 +314,10 @@ export default function AppraisalPage() {
                           {r.accounts_comments ? <div style={{ marginTop: 6, fontSize: 12, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={`Accounts: ${r.accounts_comments}`}>Accounts: {r.accounts_comments}</div> : null}
                           {r.admin_comments ? <div style={{ marginTop: 4, fontSize: 12, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={`Admin: ${r.admin_comments}`}>Admin: {r.admin_comments}</div> : null}
                         </td>
-                        <td><StatusBadge status={r.status} /></td>
+                        <td>
+                          <StatusBadge status={r.status} />
+                          {r.effective_from ? <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 4 }}>Eff: {r.effective_from}</div> : null}
+                        </td>
                         <td>{(isAccounts && r.status === "pending_accounts") || (isAdmin && r.status === "pending_admin") ? (
                           <div style={{ display: "flex", gap: 6 }}>
                             {r.employee_is_active !== false ? (isAccounts ? (
